@@ -1,0 +1,825 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Giải Rubik nhiều loại</title>
+<style>
+:root{--bg:#0e1124;--card:#181c38;--card2:#20254a;--ink:#eef0ff;--mut:#98a0cc;--acc:#6c8cff;--ok:#3ecf8e;--bad:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);
+ background:radial-gradient(1200px 600px at 20% -10%,#262d63 0,transparent 60%),var(--bg)}
+.wrap{max-width:980px;margin:0 auto;padding:18px 16px 40px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--mut);font-size:14px;margin:0 0 14px;line-height:1.5}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.tab{border:2px solid transparent;background:var(--card);color:var(--ink);padding:9px 16px;border-radius:12px;font-size:15px;font-weight:600;cursor:pointer}
+.tab:hover{background:var(--card2)}
+.tab.on{border-color:var(--acc);background:#2b3366}
+.card{background:var(--card);border:1px solid #2a3060;border-radius:16px;padding:14px}
+.pal{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:12px}
+.sw{display:flex;align-items:center;gap:6px;border:2px solid transparent;background:var(--card2);color:var(--ink);padding:5px 10px 5px 5px;border-radius:999px;cursor:pointer;font-size:13px}
+.sw i{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 2px rgba(0,0,0,.3)}
+.sw.on{border-color:var(--acc);background:#2b3366}
+.sw b{font-weight:600}.sw.bad b{color:var(--bad)}.sw.good b{color:var(--ok)}
+.stage{position:relative;width:100%;aspect-ratio:4/3;max-height:560px;border-radius:12px;overflow:hidden;
+ background:radial-gradient(circle at 50% 40%,#252b57,#141833 70%);touch-action:none;cursor:grab}
+.stage:active{cursor:grabbing}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.views{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}
+button.b{border:0;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:600;cursor:pointer;color:#fff;background:#39406f}
+button.b:hover:not(:disabled){filter:brightness(1.15)}
+button.b:disabled{opacity:.4;cursor:not-allowed}
+button.b.sm{padding:6px 11px;font-size:13px;background:#2d3463;color:var(--mut)}
+button.solve{background:linear-gradient(135deg,#5b7cff,#8a5bff);font-size:15px;padding:10px 18px}
+button.pause{background:#d98a1f;font-size:15px;padding:10px 18px}
+button.go{background:#2e9d6a;font-size:15px;padding:10px 18px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.spd{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:13px;margin-left:auto}
+.spd input{width:110px}
+.hint{color:var(--mut);font-size:12.5px;line-height:1.5;margin:10px 0 0}
+#status{margin-top:12px;min-height:22px;font-size:14px}
+#status.err{color:var(--bad)}#status.ok{color:var(--ok)}
+.prog{height:6px;background:#2a3060;border-radius:3px;margin-top:10px;overflow:hidden}
+.prog div{height:100%;width:0;background:linear-gradient(90deg,#5b7cff,#3ecf8e);transition:width .15s}
+#moves{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;max-height:140px;overflow:auto}
+.mv{background:var(--card2);padding:3px 9px;border-radius:7px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;color:var(--mut)}
+.mv.done{color:#fff;background:#2e3a77}.mv.cur{background:var(--acc);color:#fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <h1>🧩 Giải Rubik nhiều loại</h1>
+ <p class="sub">Chọn loại khối, chọn màu rồi <b>bấm vào từng ô trên khối 3D</b> để tô (kéo chuột để xoay). Bấm <b>Giải</b>, có thể <b>Dừng</b> và <b>Tiếp</b> bất cứ lúc nào.</p>
+ <div class="tabs" id="tabs"></div>
+ <div class="card">
+  <div class="pal" id="pal"></div>
+  <div class="stage" id="stage"><canvas id="cv"></canvas></div>
+  <div class="views" id="views"></div>
+  <div class="ctl" style="justify-content:center;margin-top:10px">
+   <button class="b" id="bShuffle">🔀 Xáo trộn</button>
+   <button class="b" id="bReset">↺ Khối đã giải</button>
+   <button class="b" id="bClear">⬜ Xóa màu</button>
+  </div>
+  <div class="ctl">
+   <button class="b solve" id="bSolve" disabled>▶ Giải</button>
+   <button class="b pause" id="bPause" disabled>⏸ Dừng</button>
+   <button class="b go" id="bResume" disabled>⏵ Tiếp</button>
+   <label class="spd">Tốc độ <input type="range" id="spd" min="1" max="10" value="6"></label>
+  </div>
+  <div class="prog"><div id="bar"></div></div>
+  <div id="status">Đang chuẩn bị bộ giải…</div>
+  <div id="moves"></div>
+  <p class="hint" id="hint"></p>
+ </div>
+</div>
+
+<script>
+/* ============ Hình học & nước đi chung ============ */
+const FN=['U','R','F','D','L','B'];const FACES='URFDLB';
+const FACE_N=[[0,1,0],[1,0,0],[0,0,1],[0,-1,0],[-1,0,0],[0,0,-1]];
+const V3={
+ add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],
+ sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],
+ mul:(a,k)=>[a[0]*k,a[1]*k,a[2]*k],
+ dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
+ cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
+ norm:a=>{const l=Math.hypot(a[0],a[1],a[2]);return [a[0]/l,a[1]/l,a[2]/l];},
+ avg:ps=>{const r=[0,0,0];ps.forEach(p=>{r[0]+=p[0];r[1]+=p[1];r[2]+=p[2];});return [r[0]/ps.length,r[1]/ps.length,r[2]/ps.length];}
+};
+function rotMat(n,ang){const[x,y,z]=n,c=Math.cos(ang),s=Math.sin(ang),t=1-c;
+ return [t*x*x+c,t*x*y-s*z,t*x*z+s*y, t*x*y+s*z,t*y*y+c,t*y*z-s*x, t*x*z-s*y,t*y*z+s*x,t*z*z+c];}
+function mv3(m,v){return [m[0]*v[0]+m[1]*v[1]+m[2]*v[2],m[3]*v[0]+m[4]*v[1]+m[5]*v[2],m[6]*v[0]+m[7]*v[1]+m[8]*v[2]];}
+function skey(p,n){const r=x=>Math.round(x*1000),q=x=>Math.round(x*100);
+ return r(p[0])+','+r(p[1])+','+r(p[2])+'|'+q(n[0])+','+q(n[1])+','+q(n[2]);}
+function shrink(poly,c,k){return poly.map(v=>V3.add(c,V3.mul(V3.sub(v,c),k)));}
+function applyDest(st,dest){const o=new st.constructor(st.length);for(let i=0;i<st.length;i++)o[dest[i]]=st[i];return o;}
+
+/* base: {name,axis,order,pred(sticker)}  ->  P.bases, P.mvs (mỗi nước = base + số bước k) */
+function buildMoves(P,defs){
+ const map=new Map();P.stickers.forEach((s,i)=>map.set(skey(s.p,s.n),i));
+ P.bases=[];P.mvs=[];
+ defs.forEach((d,b)=>{
+  const n=P.stickers.length,set=new Uint8Array(n);
+  P.stickers.forEach((s,i)=>{if(d.pred(s))set[i]=1;});
+  const rot=rotMat(d.axis,-2*Math.PI/d.order),dest=new Int32Array(n);
+  P.stickers.forEach((s,i)=>{
+   if(!set[i]){dest[i]=i;return;}
+   const j=map.get(skey(mv3(rot,s.p),mv3(rot,s.n)));
+   if(j===undefined)throw new Error('nước '+d.name+' lỗi ở ô '+i);
+   dest[i]=j;});
+  P.bases.push({name:d.name,axis:d.axis,order:d.order,set,dest});
+  let cur=dest;
+  for(let k=1;k<d.order;k++){
+   if(k>1){const nx=new Int32Array(n);for(let i=0;i<n;i++)nx[i]=dest[cur[i]];cur=nx;}
+   const suf=d.order===4?['','','2',"'"][k]:['','',"'"][k];
+   P.mvs.push({b,k,name:d.name+suf,dest:cur,order:d.order,
+    angle:-2*Math.PI/d.order*(k>d.order/2?k-d.order:k)});
+  }
+ });
+ P.mvs.forEach(m=>{m.inv=P.mvs.findIndex(q=>q.b===m.b&&q.k===m.order-m.k);});
+ P.mvIndex=(b,k)=>P.mvs.findIndex(q=>q.b===b&&q.k===k);
+ P.mvByName=nm=>P.mvs.findIndex(q=>q.name===nm);
+}
+function seqDest(P,seq){const n=P.stickers.length;let D=new Int32Array(n);for(let i=0;i<n;i++)D[i]=i;
+ for(const m of seq){const d=P.mvs[m].dest;for(let i=0;i<n;i++)D[i]=d[D[i]];}return D;}
+function invSeq(P,seq){return seq.slice().reverse().map(m=>P.mvs[m].inv);}
+function simplify(P,seq){
+ const out=[];
+ for(const m of seq){const mm=P.mvs[m];
+  const t=out.length?P.mvs[out[out.length-1]]:null;
+  if(t&&t.b===mm.b){const k=(t.k+mm.k)%mm.order;out.pop();if(k)out.push(P.mvIndex(mm.b,k));}
+  else out.push(m);}
+ return out;
+}
+function isSolvedState(P,st){const col=new Array(P.nFaces).fill(-1);
+ for(let i=0;i<st.length;i++){const f=P.stickers[i].face;if(col[f]===-1)col[f]=st[i];else if(col[f]!==st[i])return false;}
+ return true;}
+
+/* ============ Khối NxN ============ */
+function makeCube(N){
+ const h=N/2,P={id:'c'+N,N,nFaces:6,stickers:[],kind:'cube'};
+ const G=[
+  (u,v)=>[[u,h,v],[1,0,0],[0,0,1]],
+  (u,v)=>[[h,-v,-u],[0,0,-1],[0,-1,0]],
+  (u,v)=>[[u,-v,h],[1,0,0],[0,-1,0]],
+  (u,v)=>[[u,-h,-v],[1,0,0],[0,0,-1]],
+  (u,v)=>[[-h,-v,u],[0,0,1],[0,-1,0]],
+  (u,v)=>[[-u,-v,-h],[-1,0,0],[0,-1,0]]];
+ for(let f=0;f<6;f++)for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+  const u=c-(N-1)/2,v=r-(N-1)/2,[p,du,dv]=G[f](u,v);
+  const q=(a,b,k)=>V3.add(p,V3.add(V3.mul(du,a*.5*k),V3.mul(dv,b*.5*k)));
+  const poly=k=>[q(-1,-1,k),q(1,-1,k),q(1,1,k),q(-1,1,k)];
+  P.stickers.push({p,n:FACE_N[f],face:f,r,c,poly:poly(.9),back:poly(1)});
+ }
+ const defs=[],lay=(f,k0,k1,name)=>{const n=FACE_N[f];
+  defs.push({name,axis:n,order:4,pred:s=>{const d=V3.dot(s.p,n);return d>h-(k1+1)+1e-6&&d<=h-k0+1e-6;}});};
+ for(let f=0;f<6;f++)lay(f,0,0,FN[f]);
+ if(N>=4)for(let f=0;f<6;f++)lay(f,1,1,'2'+FN[f]);
+ buildMoves(P,defs);
+ P.radius=h*Math.sqrt(3);
+ P.palette=[0,1,2,3,4,5];P.perColor=N*N;
+ P.solvedState=()=>Int8Array.from(P.stickers,s=>s.face);
+ P.locked=()=>false;
+ P.shuffleBases=N===2?[0,1,2]:[...Array(N>=4?12:6).keys()];
+ P.shuffleLen=N===2?14:N===3?24:50;
+ P.faceNormals=FACE_N;P.faceNames=['Trên','Phải','Trước','Dưới','Trái','Sau'];
+ return P;
+}
+
+/* ============ Skewb ============ */
+function makeSkewb(){
+ const P={id:'sk',nFaces:6,stickers:[],kind:'skewb'};
+ for(let f=0;f<6;f++){
+  const n=FACE_N[f],ax=n.findIndex(v=>v!==0),j=(ax+1)%3,k=(ax+2)%3;
+  const pt=(a,b)=>{const p=[0,0,0];p[ax]=n[ax];p[j]=a;p[k]=b;return p;};
+  const cen=[pt(1,0),pt(0,1),pt(-1,0),pt(0,-1)],c0=V3.avg(cen);
+  P.stickers.push({p:c0,n,face:f,poly:shrink(cen,c0,.86),back:cen,kind:'center'});
+  for(const a of[-1,1])for(const b of[-1,1]){
+   const tri=[pt(a,b),pt(a,0),pt(0,b)],c=V3.avg(tri);
+   const corner=[0,0,0];corner[ax]=n[ax];corner[j]=a;corner[k]=b;
+   P.stickers.push({p:c,n,face:f,poly:shrink(tri,c,.8),back:tri,kind:'corner',corner});
+  }
+ }
+ const axes=[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]],names=['URF','DRB','ULB','DLF'];
+ const defs=axes.map((a,i)=>{const u=V3.norm(a);return{name:names[i],axis:u,order:3,pred:s=>V3.dot(s.p,u)>0.01};});
+ buildMoves(P,defs);
+ P.radius=1.8;P.palette=[0,1,2,3,4,5];P.perColor=5;
+ P.solvedState=()=>Int8Array.from(P.stickers,s=>s.face);
+ P.locked=()=>false;P.shuffleBases=[0,1,2,3];P.shuffleLen=20;
+ P.faceNormals=FACE_N;P.faceNames=['Trên','Phải','Trước','Dưới','Trái','Sau'];
+ return P;
+}
+
+/* ============ Pyraminx ============ */
+function makePyraminx(){
+ const R=2.2,P={id:'py',nFaces:4,stickers:[],kind:'pyra'};
+ const rho=R*Math.sqrt(8)/3,yb=-R/3,deg=Math.PI/180;
+ const ang=[0,300,60,180];           // đỉnh: U, L, R, B
+ const V=[[0,R,0]];
+ for(let i=1;i<4;i++)V.push([rho*Math.sin(ang[i]*deg),yb,rho*Math.cos(ang[i]*deg)]);
+ // mặt f đối diện đỉnh f
+ for(let f=0;f<4;f++){
+  const vs=[0,1,2,3].filter(x=>x!==f),[A,B,C]=vs.map(x=>V[x]);
+  const cen=V3.avg([A,B,C]);let nrm=V3.norm(V3.cross(V3.sub(B,A),V3.sub(C,A)));
+  if(V3.dot(nrm,cen)<0)nrm=V3.mul(nrm,-1);
+  const L=(a,b)=>V3.add(A,V3.add(V3.mul(V3.sub(B,A),a/3),V3.mul(V3.sub(C,A),b/3)));
+  const add=(pts,kind,vert)=>{const c=V3.avg(pts);
+   P.stickers.push({p:c,n:nrm,face:f,poly:shrink(pts,c,.84),back:pts,kind,vertex:vert});};
+  for(let a=0;a<=2;a++)for(let b=0;a+b<=2;b++){
+   const t=[L(a,b),L(a+1,b),L(a,b+1)];
+   let kind='edge',vert=-1;
+   if(a===0&&b===0){kind='tip';vert=vs[0];}
+   else if(a===2&&b===0){kind='tip';vert=vs[1];}
+   else if(a===0&&b===2){kind='tip';vert=vs[2];}
+   add(t,kind,vert);
+  }
+  for(let a=0;a<=1;a++)for(let b=0;a+b<=1;b++){
+   const t=[L(a+1,b),L(a,b+1),L(a+1,b+1)];
+   const vert=(a===0&&b===0)?vs[0]:(a===1&&b===0)?vs[1]:vs[2];
+   add(t,'axial',vert);
+  }
+ }
+ const names=['U','L','R','B'],low=['u','l','r','b'],defs=[];
+ const hat=V.map(v=>V3.norm(v));
+ for(let i=0;i<4;i++)defs.push({name:names[i],axis:hat[i],order:3,pred:s=>V3.dot(s.p,hat[i])>R/9});
+ for(let i=0;i<4;i++)defs.push({name:low[i],axis:hat[i],order:3,pred:s=>V3.dot(s.p,hat[i])>5*R/9});
+ buildMoves(P,defs);
+ P.V=V;P.radius=R*1.05;P.palette=[1,2,5,3];P.perColor=9;
+ P.solvedState=()=>Int8Array.from(P.stickers,s=>P.palette[s.face]);
+ P.locked=()=>false;P.shuffleBases=[0,1,2,3,4,5,6,7];P.shuffleLen=14;
+ P.faceNormals=[0,1,2,3].map(f=>P.stickers.find(s=>s.face===f).n);
+ P.faceNames=['Đáy','Trái','Phải','Trước'];
+ return P;
+}
+
+/* ============ Tìm kiếm hai chiều ============ */
+function bidir(P,start,goal,allowed,maxEach){
+ const key=a=>String.fromCharCode.apply(null,a);
+ const sk=key(start),gk=key(goal);if(sk===gk)return [];
+ const fw=new Map(),bw=new Map();
+ fw.set(sk,{p:null,m:-1,s:start,b:-1});bw.set(gk,{p:null,m:-1,s:goal,b:-1});
+ let fF=[sk],bF=[gk],fd=0,bd=0;
+ const chain=(map,k)=>{const r=[];while(true){const n=map.get(k);if(n.p===null)break;r.push(n.m);k=n.p;}return r.reverse();};
+ const fromFw=(k)=>chain(fw,k);
+ const toGoal=(k)=>{const c=chain(bw,k);return c.reverse().map(m=>P.mvs[m].inv);}; // từ k về goal
+ while((fF.length&&fd<maxEach)||(bF.length&&bd<maxEach)){
+  const fwd=(fF.length&&fd<maxEach)&&(!(bF.length&&bd<maxEach)||fF.length<=bF.length);
+  const mine=fwd?fw:bw,other=fwd?bw:fw,fr=fwd?fF:bF,nxt=[];
+  for(const k of fr){const nd=mine.get(k);
+   for(const m of allowed){const mm=P.mvs[m];if(mm.b===nd.b)continue;
+    const ns=applyDest(nd.s,mm.dest),nk=key(ns);
+    if(mine.has(nk))continue;
+    mine.set(nk,{p:k,m,s:ns,b:mm.b});
+    if(other.has(nk)){
+     if(fwd)return fromFw(nk).concat(toGoal(nk));
+     return fromFw(nk).concat(toGoal(nk));
+    }
+    nxt.push(nk);}}
+  if(fwd){fF=nxt;fd++;}else{bF=nxt;bd++;}
+ }
+ return null;
+}
+
+/* ============ Khung màu từ góc cố định (2x2, 4x4) ============ */
+function cornerFrame(P,st){
+ const h=P.N/2-.5,corners=new Map();
+ P.stickers.forEach((s,i)=>{const c=[0,1,2].map(a=>s.p[a]-.5*s.n[a]);
+  if(c.every(v=>Math.abs(Math.abs(v)-h)<1e-6)){const k=c.map(v=>v>0?1:0).join('');
+   if(!corners.has(k))corners.set(k,[]);corners.get(k).push(i);}});
+ const co=Array.from({length:6},()=>new Array(6).fill(0));
+ for(const ids of corners.values()){const cs=ids.map(i=>st[i]);
+  for(const a of cs)for(const b of cs)if(a!==b)co[a][b]++;}
+ const opp=c=>{const z=[];for(let d=0;d<6;d++)if(d!==c&&co[c][d]===0)z.push(d);return z.length===1?z[0]:-1;};
+ const dbl=corners.get('000');const col=f=>st[dbl.find(i=>P.stickers[i].face===f)];
+ const cD=col(3),cB=col(5),cL=col(4);
+ const c2f=new Array(6).fill(-1);
+ const set=(c,f)=>{if(c<0||c2f[c]!==-1&&c2f[c]!==f)return false;c2f[c]=f;return true;};
+ const ok=set(cD,3)&&set(cB,5)&&set(cL,4)&&set(opp(cD),0)&&set(opp(cB),2)&&set(opp(cL),1);
+ if(!ok||new Set(c2f).size!==6||c2f.includes(-1))return{error:'Các màu ở góc không hợp lệ (có góc không tồn tại trên khối thật).'};
+ return{c2f};
+}
+function checkCounts(P,st){
+ const cnt=new Array(6).fill(0);for(const v of st)cnt[v]++;
+ for(let c=0;c<6;c++)if(P.palette.indexOf(c)>=0&&cnt[c]!==P.perColor)return false;
+ return true;
+}
+const CNT_ERR='Mỗi màu phải có đúng số ô quy định. Hãy xem bộ đếm trên thanh màu.';
+
+/* ============ 2x2 ============ */
+function solve2(P,st){
+ if(!checkCounts(P,st))return{error:CNT_ERR};
+ const fr=cornerFrame(P,st);if(fr.error)return fr;
+ const L=Int8Array.from(st,c=>fr.c2f[c]);
+ const goal=Int8Array.from(P.stickers,s=>s.face);
+ const allowed=[];
+ ['U','U2',"U'",'R','R2',"R'",'F','F2',"F'"].forEach(n=>allowed.push(P.mvByName(n)));
+ const seq=bidir(P,L,goal,allowed,7);
+ if(!seq)return{error:'Không tìm được lời giải. Hãy kiểm tra lại màu các góc.'};
+ return{moves:seq};
+}
+
+/* ============ Skewb ============ */
+function solveSkewb(P,st){
+ if(!checkCounts(P,st))return{error:CNT_ERR};
+ const fixed=[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]];
+ const fx=c=>c[0]>0?1:4,fy=c=>c[1]>0?0:3,fz=c=>c[2]>0?2:5;
+ const read=c=>[fx(c),fy(c),fz(c)].map(f=>st[P.stickers.findIndex(s=>s.kind==='corner'&&s.face===f&&s.corner.every((v,i)=>v===c[i]))]);
+ const reads=fixed.map(read);
+ let col=null;
+ const perm=(arr,out=[])=>{if(col)return;if(arr.length===0){
+  const ok=fixed.every((c,i)=>{const t=[out[fx(c)],out[fy(c)],out[fz(c)]],r=reads[i];
+   return [0,1,2].some(sh=>t.every((v,j)=>v===r[(j+sh)%3]));});
+  if(ok)col=out.slice();return;}
+  for(let i=0;i<arr.length;i++){perm(arr.filter((_,j)=>j!==i),out.concat(arr[i]));}};
+ perm([0,1,2,3,4,5]);
+ if(!col)return{error:'Màu ở các góc cố định không hợp lệ.'};
+ const goal=Int8Array.from(P.stickers,s=>col[s.face]);
+ const allowed=P.mvs.map((m,i)=>i);
+ const seq=bidir(P,Int8Array.from(st),goal,allowed,7);
+ if(!seq)return{error:'Không tìm được lời giải. Hãy kiểm tra lại màu.'};
+ return{moves:seq};
+}
+
+/* ============ Pyraminx ============ */
+function solvePyra(P,st){
+ if(!checkCounts(P,st))return{error:CNT_ERR};
+ const col=[-1,-1,-1,-1];
+ for(let v=0;v<4;v++){
+  const cs=P.stickers.map((s,i)=>s.kind==='axial'&&s.vertex===v?st[i]:-1).filter(x=>x>=0);
+  const miss=P.palette.filter(c=>cs.indexOf(c)<0);
+  if(new Set(cs).size!==3||miss.length!==1)return{error:'Các ô trung tâm (ở đỉnh) không hợp lệ.'};
+  col[v]=miss[0];
+ }
+ if(new Set(col).size!==4)return{error:'Các ô trung tâm không hợp lệ.'};
+ const goal=Int8Array.from(P.stickers,s=>s.kind==='tip'?99:col[s.face]);
+ const start=Int8Array.from(P.stickers,(s,i)=>s.kind==='tip'?99:st[i]);
+ const allowed=[0,1,2,3].flatMap(b=>[P.mvIndex(b,1),P.mvIndex(b,2)]);
+ const seq=bidir(P,start,goal,allowed,7);
+ if(!seq)return{error:'Không tìm được lời giải. Hãy kiểm tra lại màu (có thể một cạnh bị tô sai).'};
+ let cur=Int8Array.from(st);for(const m of seq)cur=applyDest(cur,P.mvs[m].dest);
+ const out=seq.slice();
+ for(let v=0;v<4;v++){
+  let done=false;
+  for(let k=0;k<3&&!done;k++){
+   const t=k===0?cur:applyDest(cur,P.mvs[P.mvIndex(4+v,k)].dest);
+   const okTip=P.stickers.every((s,i)=>!(s.kind==='tip'&&s.vertex===v)||t[i]===col[s.face]);
+   if(okTip){if(k)out.push(P.mvIndex(4+v,k));cur=t;done=true;}
+  }
+  if(!done)return{error:'Một ô ở đầu nhọn tô sai màu, không thể giải.'};
+ }
+ return{moves:out};
+}
+
+/* ============ Kociemba two-phase solver ============ */
+const Solver=(function(){
+ const [URF,UFL,ULB,UBR,DFR,DLF,DBL,DRB]=[0,1,2,3,4,5,6,7];
+ const [UR,UF,UL,UB,DR,DF,DL,DB,FR,FL,BL,BR]=[0,1,2,3,4,5,6,7,8,9,10,11];
+ const z8=[0,0,0,0,0,0,0,0],z12=[0,0,0,0,0,0,0,0,0,0,0,0];
+ const solvedC=()=>({cp:[0,1,2,3,4,5,6,7],co:z8.slice(),ep:[0,1,2,3,4,5,6,7,8,9,10,11],eo:z12.slice()});
+ function mul(a,b){
+  const cp=new Array(8),co=new Array(8),ep=new Array(12),eo=new Array(12);
+  for(let c=0;c<8;c++){cp[c]=a.cp[b.cp[c]];co[c]=(a.co[b.cp[c]]+b.co[c])%3;}
+  for(let e=0;e<12;e++){ep[e]=a.ep[b.ep[e]];eo[e]=(a.eo[b.ep[e]]+b.eo[e])%2;}
+  return {cp,co,ep,eo};
+ }
+ const base=[
+  {cp:[UBR,URF,UFL,ULB,DFR,DLF,DBL,DRB],co:z8,ep:[UB,UR,UF,UL,DR,DF,DL,DB,FR,FL,BL,BR],eo:z12},
+  {cp:[DFR,UFL,ULB,URF,DRB,DLF,DBL,UBR],co:[2,0,0,1,1,0,0,2],ep:[FR,UF,UL,UB,BR,DF,DL,DB,DR,FL,BL,UR],eo:z12},
+  {cp:[UFL,DLF,ULB,UBR,URF,DFR,DBL,DRB],co:[1,2,0,0,2,1,0,0],ep:[UR,FL,UL,UB,DR,FR,DL,DB,UF,DF,BL,BR],eo:[0,1,0,0,0,1,0,0,1,1,0,0]},
+  {cp:[URF,UFL,ULB,UBR,DLF,DBL,DRB,DFR],co:z8,ep:[UR,UF,UL,UB,DF,DL,DB,DR,FR,FL,BL,BR],eo:z12},
+  {cp:[URF,ULB,DBL,UBR,DFR,UFL,DLF,DRB],co:[0,1,2,0,0,2,1,0],ep:[UR,UF,BL,UB,DR,DF,FL,DB,FR,UL,DL,BR],eo:z12},
+  {cp:[URF,UFL,UBR,DRB,DFR,DLF,ULB,DBL],co:[0,0,1,2,0,0,2,1],ep:[UR,UF,UL,BR,DR,DF,DL,BL,FR,FL,UB,DB],eo:[0,0,0,1,0,0,0,1,0,0,1,1]}
+ ];
+ const moves18=[];for(const m of base){const m2=mul(m,m),m3=mul(m2,m);moves18.push(m,m2,m3);}
+ const P2=[0,1,2,9,10,11,4,7,13,16];
+ const Cnk=(n,k)=>{if(k<0||n<k)return 0;let r=1;for(let i=0;i<k;i++)r=r*(n-i)/(i+1);return Math.round(r);};
+ const twistOf=c=>{let r=0;for(let i=0;i<7;i++)r=3*r+c.co[i];return r;};
+ const flipOf=c=>{let r=0;for(let i=0;i<11;i++)r=2*r+c.eo[i];return r;};
+ const slicePosOf=c=>{let a=0,x=0;for(let j=11;j>=0;j--)if(c.ep[j]>=8){a+=Cnk(11-j,x+1);x++;}return a;};
+ function permIdx(arr,n,off){let idx=0;for(let i=0;i<n;i++){let cnt=0;for(let j=i+1;j<n;j++)if(arr[j]<arr[i])cnt++;idx=idx*(n-i)+cnt;}return idx;}
+ const cpOf=c=>permIdx(c.cp,8),ep8Of=c=>permIdx(c.ep.slice(0,8),8),spOf=c=>permIdx(c.ep.slice(8,12).map(v=>v-8),4);
+ function makeMT(size,enc,mvs){
+  const nm=mvs.length,tab=new Int32Array(size*nm).fill(-1),rep=new Array(size);
+  const s=solvedC(),s0=enc(s);rep[s0]=s;const q=[s0];
+  for(let h=0;h<q.length;h++){const c=q[h],cub=rep[c];
+   for(let m=0;m<nm;m++){const nc=mul(cub,mvs[m]),code=enc(nc);tab[c*nm+m]=code;if(!rep[code]){rep[code]=nc;q.push(code);}}}
+  if(q.length!==size)throw new Error('move table size '+q.length+' != '+size);
+  return tab;
+ }
+ function makePrune(n1,n2,t1,t2,nm,g1,g2){
+  const N=n1*n2,d=new Uint8Array(N).fill(255);d[g1*n2+g2]=0;
+  for(let lv=0;;lv++){let found=0;
+   for(let i=0;i<N;i++)if(d[i]===lv){const a=(i/n2)|0,b=i%n2;
+    for(let m=0;m<nm;m++){const n=t1[a*nm+m]*n2+t2[b*nm+m];if(d[n]===255){d[n]=lv+1;found++;}}}
+   if(!found)break;}
+  return d;
+ }
+ let T=null;
+ function init(){
+  if(T)return;const s=solvedC(),m10=P2.map(i=>moves18[i]);
+  T={
+   tw:makeMT(2187,twistOf,moves18),fl:makeMT(2048,flipOf,moves18),sl:makeMT(495,slicePosOf,moves18),
+   cp:makeMT(40320,cpOf,m10),e8:makeMT(40320,ep8Of,m10),sp:makeMT(24,spOf,m10)};
+  T.p1a=makePrune(2187,495,T.tw,T.sl,18,twistOf(s),slicePosOf(s));
+  T.p1b=makePrune(2048,495,T.fl,T.sl,18,flipOf(s),slicePosOf(s));
+  T.p2a=makePrune(40320,24,T.cp,T.sp,10,cpOf(s),spOf(s));
+  T.p2b=makePrune(40320,24,T.e8,T.sp,10,ep8Of(s),spOf(s));
+ }
+ const names=['','2',"'"];
+ const mName=m=>FACES[(m/3)|0]+names[m%3];
+ function solve(cub,opts){
+  init();opts=opts||{};
+  const improveMs=opts.improveMs===undefined?250:opts.improveMs;
+  let best=null,maxTotal=opts.maxLen||30,deadline=Infinity,stop=false,nodes=0;
+  const path=[],path2=[];
+  function dfs2(cp,e8,sp,left,last){
+   const d=Math.max(T.p2a[cp*24+sp],T.p2b[e8*24+sp]);
+   if(d>left)return false;if(left===0)return true;
+   for(let i=0;i<10;i++){const m=P2[i],f=(m/3)|0;
+    if(last>=0&&f%3===last%3&&f<=last)continue;
+    path2.push(m);
+    if(dfs2(T.cp[cp*10+i],T.e8[e8*10+i],T.sp[sp*10+i],left-1,f))return true;
+    path2.pop();}
+   return false;
+  }
+  function phase2(){
+   const limit=Math.min(18,maxTotal-path.length);if(limit<0)return;
+   let c=cub;for(const m of path)c=mul(c,moves18[m]);
+   const cp=cpOf(c),e8=ep8Of(c),sp=spOf(c),last=path.length?((path[path.length-1]/3)|0):-1;
+   for(let d2=0;d2<=limit;d2++){path2.length=0;
+    if(dfs2(cp,e8,sp,d2,last)){best=path.concat(path2);maxTotal=best.length-1;
+     if(deadline===Infinity)deadline=Date.now()+improveMs;return;}}
+  }
+  function dfs1(tw,fl,sl,left,last){
+   if(stop)return;
+   if(((++nodes)&1023)===0&&Date.now()>deadline){stop=true;return;}
+   const d=Math.max(T.p1a[tw*495+sl],T.p1b[fl*495+sl]);
+   if(d>left)return;
+   if(left===0){phase2();return;}
+   for(let m=0;m<18;m++){const f=(m/3)|0;
+    if(last>=0&&f%3===last%3&&f<=last)continue;
+    path.push(m);
+    dfs1(T.tw[tw*18+m],T.fl[fl*18+m],T.sl[sl*18+m],left-1,f);
+    path.pop();if(stop)return;}
+  }
+  const tw0=twistOf(cub),fl0=flipOf(cub),sl0=slicePosOf(cub);
+  for(let d1=0;d1<=maxTotal&&!stop;d1++){
+   if(best&&d1>=best.length)break;
+   dfs1(tw0,fl0,sl0,d1,-1);
+  }
+  return best?best.map(mName):null;
+ }
+ /* facelets -> cubie */
+ const U=0,R=1,F=2,D=3,L=4,B=5;
+ const f_=(face,n)=>face*9+n-1;
+ const CF=[[8,9,20],[6,18,38],[0,36,47],[2,45,11],[29,26,15],[27,44,24],[33,53,42],[35,17,51]];
+ const CC=[[U,R,F],[U,F,L],[U,L,B],[U,B,R],[D,F,R],[D,L,F],[D,B,L],[D,R,B]];
+ const EF=[[5,10],[7,19],[3,37],[1,46],[32,16],[28,25],[30,43],[34,52],[23,12],[21,41],[50,39],[48,14]];
+ const EC=[[U,R],[U,F],[U,L],[U,B],[D,R],[D,F],[D,L],[D,B],[F,R],[F,L],[B,L],[B,R]];
+ function parity(a){let p=0;for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++)if(a[i]>a[j])p^=1;return p;}
+ function fromFacelets(f){
+  const cp=[],co=[],ep=[],eo=[];
+  for(let i=0;i<8;i++){
+   let ori=0;for(;ori<3;ori++){const v=f[CF[i][ori]];if(v===U||v===D)break;}
+   if(ori===3)return{error:'corner'};
+   const c1=f[CF[i][(ori+1)%3]],c2=f[CF[i][(ori+2)%3]];let ok=false;
+   for(let j=0;j<8;j++)if(c1===CC[j][1]&&c2===CC[j][2]){cp[i]=j;co[i]=ori;ok=true;break;}
+   if(!ok)return{error:'corner'};
+  }
+  for(let i=0;i<12;i++){let ok=false;
+   for(let j=0;j<12;j++){
+    if(f[EF[i][0]]===EC[j][0]&&f[EF[i][1]]===EC[j][1]){ep[i]=j;eo[i]=0;ok=true;break;}
+    if(f[EF[i][0]]===EC[j][1]&&f[EF[i][1]]===EC[j][0]){ep[i]=j;eo[i]=1;ok=true;break;}}
+   if(!ok)return{error:'edge'};
+  }
+  if(new Set(cp).size!==8||new Set(ep).size!==12)return{error:'perm'};
+  if(co.reduce((a,b)=>a+b,0)%3)return{error:'twist'};
+  if(eo.reduce((a,b)=>a+b,0)%2)return{error:'flip'};
+  if(parity(cp)!==parity(ep))return{error:'parity'};
+  return{cubie:{cp,co,ep,eo}};
+ }
+ return{solve,fromFacelets,init};
+})();
+
+/* ============ 4x4: phương pháp rút gọn ============ */
+const S4={};
+function s4init(P){
+ if(S4.ready)return;
+ const n=P.stickers.length;
+ S4.cls=P.stickers.map(s=>{const c=[0,1,2].map(a=>s.p[a]-.5*s.n[a]);
+  const k=c.filter(v=>Math.abs(Math.abs(v)-1.5)<1e-6).length;return k===3?'k':k===2?'w':'c';});
+ S4.centers=[];S4.cls.forEach((c,i)=>{if(c==='c')S4.centers.push(i);});
+ // cạnh: nhóm cánh (wing) theo tâm khối, rồi nhóm 2 cánh cùng cạnh
+ const wings=new Map();
+ P.stickers.forEach((s,i)=>{if(S4.cls[i]!=='w')return;
+  const c=[0,1,2].map(a=>Math.round((s.p[a]-.5*s.n[a])*2)).join(',');
+  if(!wings.has(c))wings.set(c,[]);wings.get(c).push(i);});
+ const edges=new Map();
+ for(const [c,ids] of wings){const v=c.split(',').map(Number);
+  const key=v.map(x=>Math.abs(x)===3?x:0).join(',');
+  if(!edges.has(key))edges.set(key,[]);edges.get(key).push(ids);}
+ S4.edges=[];
+ for(const ws of edges.values()){
+  const [w1,w2]=ws;const f1=w1.map(i=>P.stickers[i].face);
+  const o=w2.slice().sort((a,b)=>f1.indexOf(P.stickers[a].face)-f1.indexOf(P.stickers[b].face));
+  S4.edges.push([w1[0],o[0],w1[1],o[1]]);   // [A1,A2,B1,B2]
+ }
+ // thư viện macro thuần
+ const M=P.mvs.map((_,i)=>i),inner=M.filter(m=>P.mvs[m].b>=6),outer=M.filter(m=>P.mvs[m].b<6);
+ const S=[[]];for(const a of M)S.push([a]);
+ for(const a of M)for(const b of M)if(P.mvs[a].b!==P.mvs[b].b)S.push([a,b]);
+ const cC=new Map(),cW=new Map();
+ const keyOf=(D,ms)=>ms.map(i=>i+'>'+D[i]).join(',');
+ for(const s of S)for(const x of inner){const A=s.concat([x],invSeq(P,s));
+  for(const y of outer){const seq=A.concat([y],invSeq(P,A),[P.mvs[y].inv]);
+   const D=seqDest(P,seq);const ms=[];
+   for(let i=0;i<n;i++)if(D[i]!==i){ms.push(i);if(ms.length>6)break;}
+   if(ms.length===3&&ms.every(i=>S4.cls[i]==='c')||ms.length===6&&ms.every(i=>S4.cls[i]==='w')){
+    const mp=ms.length===3?cC:cW,key=keyOf(D,ms),o=mp.get(key);
+    if(!o||o.seq.length>seq.length)mp.set(key,{seq,D,ms});}}}
+ const expand=(mp)=>{const out=new Map();
+  for(const e of mp.values())for(const s of[[]].concat(M.map(m=>[m]))){
+   const seq=s.concat(e.seq,invSeq(P,s));const D=seqDest(P,seq),ms=[];
+   for(let i=0;i<n;i++)if(D[i]!==i)ms.push(i);
+   const key=keyOf(D,ms),o=out.get(key);if(!o||o.seq.length>seq.length)out.set(key,{seq,D,ms});}
+  return [...out.values()].map(e=>({seq:e.seq,len:e.seq.length,m:Int32Array.from(e.ms),d:Int32Array.from(e.ms,i=>e.D[i])}));};
+ S4.libC=expand(cC);S4.libW=expand(cW);
+ const parse=(str)=>{const out=[];for(const t of str.trim().split(/\s+/))out.push(P.mvByName(t));return out;};
+ S4.oll=parse("2R2 B2 U2 2L U2 2R' U2 2R U2 F2 2R F2 2L' B2 2R2");
+ S4.pll=parse("2R2 U2 2R2 U2 2U2 2R2 2U2");
+ S4.ready=true;
+}
+const MAP3=[0,1,3];
+function s4facelets(P,L){
+ if(!S4.fmap){S4.fmap=[];
+  for(let f=0;f<6;f++)for(let r=0;r<3;r++)for(let c=0;c<3;c++)
+   S4.fmap.push(P.stickers.findIndex(s=>s.face===f&&s.r===MAP3[r]&&s.c===MAP3[c]));}
+ return S4.fmap.map(i=>L[i]);
+}
+function pairedCount(L){let c=0;for(const e of S4.edges)if(L[e[0]]===L[e[1]]&&L[e[2]]===L[e[3]])c++;return c;}
+const ERR3={corner:'Có khối góc với tổ hợp màu không tồn tại.',edge:'Có khối cạnh với tổ hợp màu không tồn tại.',
+ perm:'Có khối góc/cạnh bị lặp (tô trùng màu).',twist:'Một góc bị xoay sai hướng, trạng thái không thể xảy ra.',
+ flip:'Một cạnh bị lật ngược, trạng thái không thể xảy ra.',parity:'Hai khối bị đổi chỗ, trạng thái không thể xảy ra.'};
+function mulberry(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);
+ t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+
+function solve4(P,st){
+ if(!checkCounts(P,st))return{error:CNT_ERR};
+ s4init(P);
+ const fr=cornerFrame(P,st);if(fr.error)return fr;
+ let L=Int8Array.from(st,c=>fr.c2f[c]);
+ const seq=[],rnd=mulberry(12345);
+ const run=(s)=>{for(const m of s){L=applyDest(L,P.mvs[m].dest);seq.push(m);}};
+ const fail='Không giải được. Hãy kiểm tra lại màu (có thể một cánh, một góc hoặc một ô tâm bị tô sai).';
+ /* 1. tâm */
+ const faceOf=P.stickers.map(s=>s.face);
+ const cscore=()=>{let c=0;for(const i of S4.centers)if(L[i]===faceOf[i])c++;return c;};
+ let guard=0;
+ while(cscore()<24){
+  if(++guard>400)return{error:fail};
+  let best=-9,cand=[];
+  for(const e of S4.libC){let g=0;
+   for(let t=0;t<3;t++){g+=(L[e.m[t]]===faceOf[e.d[t]]?1:0)-(L[e.m[t]]===faceOf[e.m[t]]?1:0);}
+   if(g>best){best=g;cand=[e];}else if(g===best)cand.push(e);}
+  let pick;
+  if(best>0){pick=cand[0];for(const e of cand)if(e.len<pick.len)pick=e;}
+  else if(best===0)pick=cand[Math.floor(rnd()*cand.length)];
+  else return{error:fail};
+  run(pick.seq);
+ }
+ /* 2. ghép cạnh */
+ guard=0;
+ while(pairedCount(L)<12){
+  if(++guard>300)return{error:fail};
+  const cur=pairedCount(L);let best=0,cand=[];
+  const tryLib=(lib)=>{
+   for(const e of lib){const T=L.slice();
+    for(let t=0;t<e.m.length;t++)T[e.d[t]]=L[e.m[t]];
+    const g=pairedCount(T)-cur;
+    if(g>best){best=g;cand=[e];}else if(g===best&&g>0)cand.push(e);}};
+  tryLib(S4.libW);
+  if(best>0){let pick=cand[0];for(const e of cand)if(e.len<pick.len)pick=e;run(pick.seq);continue;}
+  // kẹt: thử macro parity có chuẩn bị
+  let done=false;
+  for(const par of[S4.oll,S4.pll]){
+   const setups=[[]].concat(P.mvs.map((_,i)=>[i]));
+   for(const s of setups){const sq=s.concat(par,invSeq(P,s));
+    const D=seqDest(P,sq),T=applyDest(L,D);
+    if(pairedCount(T)>cur){run(sq);done=true;break;}}
+   if(done)break;}
+  if(done)continue;
+  // đi bước ngẫu nhiên không làm xấu thêm
+  const neutral=S4.libW.filter(e=>{const T=L.slice();for(let t=0;t<e.m.length;t++)T[e.d[t]]=L[e.m[t]];return pairedCount(T)===cur;});
+  if(!neutral.length)return{error:fail};
+  run(neutral[Math.floor(rnd()*neutral.length)].seq);
+ }
+ /* 3. như khối 3x3 (xử lý parity) */
+ let res=null;
+ for(let tries=0;tries<4;tries++){
+  res=Solver.fromFacelets(s4facelets(P,L));
+  if(!res.error)break;
+  if(res.error==='flip')run(S4.oll);
+  else if(res.error==='parity')run(S4.pll);
+  else return{error:ERR3[res.error]||fail};
+ }
+ if(res.error)return{error:ERR3[res.error]||fail};
+ const sol=Solver.solve(res.cubie);
+ if(!sol)return{error:fail};
+ run(sol.map(nm=>P.mvByName(nm)));
+ if(!isSolvedState(P,L))return{error:fail};
+ return{moves:simplify(P,seq)};
+}
+
+/* ============ 3x3 ============ */
+function solve3(P,st){
+ if(!checkCounts(P,st))return{error:CNT_ERR};
+ // hướng khối suy ra từ màu 6 ô giữa
+ const c2f=new Array(6).fill(-1);
+ for(let f=0;f<6;f++){const i=P.stickers.findIndex(s=>s.face===f&&s.r===1&&s.c===1);
+  if(c2f[st[i]]!==-1)return{error:'Hai ô giữa cùng màu. Mỗi mặt phải có một màu giữa khác nhau.'};
+  c2f[st[i]]=f;}
+ const L=Int8Array.from(st,c=>c2f[c]);
+ const r=Solver.fromFacelets(L);
+ if(r.error)return{error:ERR3[r.error]};
+ const sol=Solver.solve(r.cubie);
+ if(!sol)return{error:'Không tìm được lời giải.'};
+ return{moves:sol.map(nm=>P.mvByName(nm))};
+}
+
+
+</script>
+<script>
+(function(){
+ const COLORS=['#f4f4f4','#e53935','#2fa24c','#ffd400','#fb8c00','#1f6fe5','#575c7e'];
+ const CNAMES=['Trắng','Đỏ','Xanh lá','Vàng','Cam','Xanh dương'];
+ const PZ={c2:makeCube(2),c3:makeCube(3),c4:makeCube(4),py:makePyraminx(),sk:makeSkewb()};
+ PZ.py.view=[.28,-.5];
+ const TABS=[['c2','2×2'],['c3','3×3'],['c4','4×4'],['py','Tam giác'],['sk','Skewb']];
+ const SOLVE={c2:solve2,c3:solve3,c4:solve4,py:solvePyra,sk:solveSkewb};
+ const HINT={
+  c2:'2×2: không có ô giữa nên bạn cầm khối theo hướng tùy ý. Mỗi màu đúng 4 ô.',
+  c3:'3×3: tô mặt nào cũng được, kể cả ô giữa, không cần cầm khối theo hướng cố định. Mỗi màu đúng 9 ô.',
+  c4:'4×4: tô cả 96 ô, mỗi màu đúng 16 ô. Dùng phương pháp rút gọn nên lời giải dài (khoảng 150 nước); lần giải đầu tiên cần vài giây để chuẩn bị. Ký hiệu: 2R là lớp thứ hai tính từ mặt R.',
+  py:'Tam giác (Pyraminx): 4 màu, mỗi màu 9 ô. U, L, R, B là xoay hai lớp ở đỉnh tương ứng (trên, trái, phải, sau); chữ thường u, l, r, b là chỉ xoay đầu nhọn. Dùng các nút mặt để xoay đến từng mặt rồi tô.',
+  sk:'Skewb: 6 màu, mỗi màu đúng 5 ô (1 ô giữa hình thoi và 4 góc tam giác). Tên nước đi là góc làm trục xoay, ví dụ URF = góc Trên-Phải-Trước.'
+ };
+ const $=id=>document.getElementById(id);
+ const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
+ const bSolve=$('bSolve'),bPause=$('bPause'),bResume=$('bResume'),statusEl=$('status'),movesEl=$('moves'),bar=$('bar');
+ let id='c3',P=PZ[id],sel=0,state=null,states={},mode='idle',sol=[],qi=0,anim=null,raf=0,ready=false;
+ let rx=.5,ry=-.62,items=[],W=0,H=0,DPR=1;
+
+ /* ---------- ma trận ---------- */
+ const mm=(a,b)=>{const r=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++){let s=0;for(let k=0;k<3;k++)s+=a[i*3+k]*b[k*3+j];r[i*3+j]=s;}return r;};
+ const viewM=()=>mm(rotMat([1,0,0],rx),rotMat([0,1,0],ry));
+
+ /* ---------- giao diện tab / palette ---------- */
+ const tabsEl=$('tabs'),palEl=$('pal'),viewsEl=$('views');
+ TABS.forEach(([k,label])=>{const b=document.createElement('button');b.className='tab';b.textContent=label;b.dataset.k=k;
+  b.onclick=()=>switchTo(k);tabsEl.appendChild(b);});
+ function buildPalette(){
+  palEl.innerHTML='';P.palette.forEach(c=>{const b=document.createElement('button');b.type='button';b.className='sw';b.dataset.c=c;
+   b.innerHTML='<i style="background:'+COLORS[c]+'"></i>'+CNAMES[c]+' <b></b>';
+   b.onclick=()=>{sel=c;updatePal();};palEl.appendChild(b);});
+  if(P.palette.indexOf(sel)<0)sel=P.palette[0];updatePal();
+ }
+ function updatePal(){
+  const cnt=new Array(7).fill(0);for(const v of state)cnt[v]++;
+  for(const b of palEl.children){const c=+b.dataset.c;
+   b.classList.toggle('on',c===sel);b.classList.toggle('good',cnt[c]===P.perColor);b.classList.toggle('bad',cnt[c]!==P.perColor);
+   b.querySelector('b').textContent=cnt[c]+'/'+P.perColor;}
+ }
+ function buildViews(){
+  viewsEl.innerHTML='';
+  const add=(t,fn)=>{const b=document.createElement('button');b.className='b sm';b.textContent=t;b.onclick=fn;viewsEl.appendChild(b);};
+  add('Góc 3D',()=>{[rx,ry]=P.view||[.5,-.62];frame();});
+  P.faceNormals.forEach((n,i)=>add('Mặt '+P.faceNames[i].toLowerCase(),()=>snap(n)));
+ }
+ function snap(n){
+  const th=Math.atan2(-n[0],n[2]),z2=-n[0]*Math.sin(th)+n[2]*Math.cos(th);
+  ry=th;rx=Math.atan2(n[1],z2);frame();
+ }
+
+ /* ---------- trạng thái ---------- */
+ function setStatus(t,cls){statusEl.textContent=t;statusEl.className=cls||'';}
+ function updateButtons(){
+  bSolve.disabled=!ready||mode==='playing'||mode==='paused';
+  bPause.disabled=mode!=='playing';bResume.disabled=mode!=='paused';
+ }
+ function newState(blank){const s=P.solvedState();if(blank)for(let i=0;i<s.length;i++)if(!P.locked(i))s[i]=6;return s;}
+ function switchTo(k){
+  hardCancel();states[id]=state;id=k;P=PZ[id];
+  state=states[id]||newState(false);
+  for(const b of tabsEl.children)b.classList.toggle('on',b.dataset.k===k);
+  buildPalette();buildViews();$('hint').textContent=HINT[k];
+  [rx,ry]=P.view||[.5,-.62];frame();
+  setStatus(k==='c4'&&!S4.ready?'Bấm Giải để bắt đầu (lần đầu 4×4 cần vài giây chuẩn bị).':'Sẵn sàng. Tô màu khối của bạn hoặc bấm Xáo trộn, rồi bấm Giải.');
+  updateButtons();
+ }
+ function hardCancel(){mode='idle';sol=[];qi=0;anim=null;if(raf){cancelAnimationFrame(raf);raf=0;}
+  movesEl.innerHTML='';bar.style.width='0%';updateButtons();}
+
+ /* ---------- vẽ ---------- */
+ function resize(){
+  const r=stage.getBoundingClientRect();DPR=Math.min(2,window.devicePixelRatio||1);
+  W=Math.max(10,Math.round(r.width*DPR));H=Math.max(10,Math.round(r.height*DPR));
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}frame();
+ }
+ function drawPoly(pts){ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();}
+ function frame(){
+  if(!P||!state)return;
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);
+  const scale=Math.min(W,H*1.12)/(2*P.radius*1.5),fov=P.radius*7,Rv=viewM();
+  let arot=null,aset=null;
+  if(anim){arot=rotMat(anim.axis,anim.ang*anim.eased);aset=anim.set;}
+  const proj=v=>{const k=fov/(fov-v[2]);return[W/2+v[0]*k*scale,H/2-v[1]*k*scale];};
+  const out=[];
+  for(let i=0;i<P.stickers.length;i++){
+   const s=P.stickers[i],mov=aset&&aset[i];
+   const T=v=>{if(mov)v=mv3(arot,v);return mv3(Rv,v);};
+   const c=T(s.p),n=T(s.n);
+   if(n[0]*(0-c[0])+n[1]*(0-c[1])+n[2]*(fov-c[2])<=0)continue;
+   out.push({i,z:c[2],back:s.back.map(v=>proj(T(v))),poly:s.poly.map(v=>proj(T(v)))});
+  }
+  out.sort((a,b)=>a.z-b.z);items=out;
+  ctx.lineJoin='round';
+  for(const it of out){
+   drawPoly(it.back);ctx.fillStyle='#0d1024';ctx.fill();ctx.lineWidth=2*DPR;ctx.strokeStyle='#0d1024';ctx.stroke();
+   drawPoly(it.poly);ctx.fillStyle=COLORS[state[it.i]];ctx.fill();
+   ctx.lineWidth=1.2*DPR;ctx.strokeStyle='rgba(0,0,0,.55)';ctx.stroke();
+   if(P.locked(it.i)){const c=it.poly.reduce((a,p)=>[a[0]+p[0]/it.poly.length,a[1]+p[1]/it.poly.length],[0,0]);
+    ctx.beginPath();ctx.arc(c[0],c[1],3*DPR,0,7);ctx.fillStyle='rgba(0,0,0,.45)';ctx.fill();}
+  }
+ }
+ function inPoly(pt,poly){let ins=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];
+   if((a[1]>pt[1])!==(b[1]>pt[1])&&pt[0]<(b[0]-a[0])*(pt[1]-a[1])/(b[1]-a[1])+a[0])ins=!ins;}return ins;}
+
+ /* ---------- chuột: xoay / tô ---------- */
+ let down=null;
+ stage.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,moved:false};stage.setPointerCapture(e.pointerId);});
+ stage.addEventListener('pointermove',e=>{if(!down)return;
+  if(!down.moved&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>5)down.moved=true;
+  if(down.moved){ry+=(e.clientX-down.lx)*.008;rx+=(e.clientY-down.ly)*.008;rx=Math.max(-1.55,Math.min(1.55,rx));
+   down.lx=e.clientX;down.ly=e.clientY;frame();}});
+ stage.addEventListener('pointerup',e=>{
+  if(down&&!down.moved){const r=stage.getBoundingClientRect(),pt=[(e.clientX-r.left)*DPR,(e.clientY-r.top)*DPR];
+   for(let k=items.length-1;k>=0;k--){if(inPoly(pt,items[k].back)){paint(items[k].i);break;}}}
+  down=null;});
+ stage.addEventListener('pointercancel',()=>down=null);
+ function paint(i){
+  if(P.locked(i)||mode==='playing')return;
+  if(mode!=='idle')hardCancel();
+  if(state[i]===sel)return;
+  state[i]=sel;updatePal();frame();setStatus('');
+ }
+
+ /* ---------- giải & chạy ---------- */
+ function showMoves(){movesEl.innerHTML='';sol.forEach(m=>{const s=document.createElement('span');s.className='mv';s.textContent=P.mvs[m].name;movesEl.appendChild(s);});markMoves();}
+ function markMoves(){
+  const ch=movesEl.children;
+  for(let i=0;i<ch.length;i++)ch[i].className='mv'+(i<qi?' done':(i===qi&&mode==='playing'?' cur':''));
+  bar.style.width=(sol.length?qi/sol.length*100:0)+'%';
+  const cur=ch[qi];if(cur&&mode==='playing')cur.scrollIntoView({block:'nearest'});
+ }
+ bSolve.onclick=()=>{
+  if(mode==='playing'||mode==='paused')return;
+  mode='idle';
+  const blank=state.reduce((a,v)=>a+(v===6?1:0),0);
+  if(blank){setStatus('Còn '+blank+' ô chưa tô màu. Hãy tô đủ tất cả các ô.','err');return;}
+  if(isSolvedState(P,state)){setStatus('Khối đã được giải sẵn rồi 🎉','ok');return;}
+  setStatus(id==='c4'&&!S4.ready?'Đang chuẩn bị bộ giải 4×4 (lần đầu hơi lâu, vài giây)…':'Đang tính lời giải…');
+  bSolve.disabled=true;
+  setTimeout(()=>{
+   const t0=performance.now();let r;
+   try{r=SOLVE[id](P,state);}catch(e){r={error:'Lỗi khi giải: '+e.message};}
+   if(r.error){setStatus(r.error,'err');updateButtons();return;}
+   sol=r.moves;qi=0;
+   if(!sol.length){setStatus('Khối đã được giải sẵn rồi 🎉','ok');updateButtons();return;}
+   showMoves();mode='playing';
+   setStatus('Lời giải '+sol.length+' bước (tính trong '+Math.round(performance.now()-t0)+' ms). Đang thực hiện…');
+   updateButtons();loop();
+  },60);
+ };
+ bPause.onclick=()=>{if(mode!=='playing')return;mode='paused';setStatus('Đã dừng ở bước '+(qi+(anim?1:0))+'/'+sol.length+'. Bấm Tiếp để chạy tiếp.');updateButtons();};
+ bResume.onclick=()=>{if(mode!=='paused')return;mode='playing';setStatus('Đang thực hiện…');updateButtons();markMoves();loop();};
+ const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+ function dur(){const v=+$('spd').value,base=900-v*80,n=sol.length;return base*(n>120?.3:n>50?.5:1);}
+ function loop(){if(!raf)raf=requestAnimationFrame(tick);}
+ function tick(ts){
+  raf=0;
+  if(anim){
+   const t=Math.min(1,(ts-anim.t0)/anim.dur);anim.eased=ease(t);frame();
+   if(t>=1){const m=P.mvs[anim.m];state=applyDest(state,m.dest);anim=null;qi++;updatePal();frame();markMoves();
+    if(qi>=sol.length){mode='done';markMoves();updateButtons();setStatus('Đã giải xong sau '+sol.length+' bước! 🎉','ok');return;}
+    if(mode!=='playing')return;}
+   raf=requestAnimationFrame(tick);return;
+  }
+  if(mode==='playing'){
+   const m=P.mvs[sol[qi]],b=P.bases[m.b];
+   anim={m:sol[qi],axis:b.axis,ang:m.angle,set:b.set,t0:ts,dur:dur()*(m.k===2&&m.order===4?1.3:1),eased:0};
+   markMoves();raf=requestAnimationFrame(tick);
+  }
+ }
+
+ /* ---------- nút phụ ---------- */
+ $('bReset').onclick=()=>{hardCancel();state=newState(false);updatePal();frame();setStatus('');};
+ $('bClear').onclick=()=>{hardCancel();state=newState(true);updatePal();frame();setStatus('Hãy chọn màu rồi bấm vào từng ô trên khối.');};
+ $('bShuffle').onclick=()=>{
+  hardCancel();let st=P.solvedState(),last=-1;
+  for(let i=0;i<P.shuffleLen;i++){
+   let b;do{b=P.shuffleBases[Math.floor(Math.random()*P.shuffleBases.length)];}while(b===last);last=b;
+   const c=P.mvs.filter(m=>m.b===b);st=applyDest(st,c[Math.floor(Math.random()*c.length)].dest);}
+  state=st;updatePal();frame();setStatus('Đã xáo trộn. Bấm Giải để xem cách giải.');
+ };
+ window.addEventListener('resize',resize);
+ if(window.ResizeObserver)new ResizeObserver(resize).observe(stage);
+
+ switchTo('c3');resize();
+ setTimeout(()=>{try{Solver.init();ready=true;setStatus('Sẵn sàng. Tô màu khối của bạn hoặc bấm Xáo trộn, rồi bấm Giải.');}
+  catch(e){setStatus('Lỗi khởi tạo: '+e.message,'err');}updateButtons();},80);
+})();
+</script>
+</body>
+</html>
